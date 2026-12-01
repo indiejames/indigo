@@ -351,7 +351,7 @@ func (a App) Init() tea.Cmd {
 	// otherwise the server would use its own config's value until the file
 	// happened to change, which in a container is the image's and not the
 	// user's.
-	cmds := []tea.Cmd{watchConfig(a.configPath, a.configModTime), a.pushIgnoredDirs(), a.initDebug(), a.loadSession()}
+	cmds := []tea.Cmd{client.Tick(), watchConfig(a.configPath, a.configModTime), a.pushIgnoredDirs(), a.initDebug(), a.loadSession()}
 	if len(a.buffers) > 0 {
 		cmds = append(cmds, a.buffers[0].Init())
 	}
@@ -489,6 +489,19 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// being applied to it — or, for highlightMsg, applied to the wrong
 	// buffer, since a per-Model sequence number can't detect the mismatch
 	// the way a bufID does.
+	// The poll heartbeat: exactly one chain, re-armed here and nowhere else,
+	// and taken before anything below can return early and stop it. Only the
+	// active tab polls, as before.
+	if client.IsTick(msg) {
+		next := client.Tick()
+		if a.active < 0 || a.active >= len(a.buffers) {
+			return a, next
+		}
+		updated, cmd := a.buffers[a.active].Update(msg)
+		a.buffers[a.active] = updated.(client.Model)
+		return a, tea.Batch(next, cmd)
+	}
+
 	if rm, ok := msg.(client.RoutableMsg); ok {
 		bufID := rm.RouteBufID()
 		for i := range a.buffers {

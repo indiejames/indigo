@@ -167,8 +167,20 @@ func TestGetUpdatesVersionMatchesReturnedOps(t *testing.T) {
 		}
 	}()
 
+	// Poll until the writer has finished, then once more. A fixed number of
+	// polls let a reader scheduled ahead of the writer finish every one before
+	// the first op landed, failing the sawOps guard below on a fast CI runner
+	// (seen in GitHub Actions, 2026-12-01). The final poll is guaranteed to see
+	// ops: polling with sinceVersion 0 acknowledges nothing, so client 2's
+	// queue keeps every op the writer sent.
 	sawOps := false
-	for i := 0; i < n; i++ {
+	writerDone := false
+	for !writerDone {
+		select {
+		case <-done:
+			writerDone = true // this iteration is the final poll
+		default:
+		}
 		fut, rel := client.GetUpdates(context.Background(), func(p proto.EditorService_getUpdates_Params) error {
 			p.SetClientId(2)
 			p.SetBufferId(1)
@@ -200,7 +212,6 @@ func TestGetUpdatesVersionMatchesReturnedOps(t *testing.T) {
 			t.Fatalf("GetUpdates: last returned op version=%d, reported version=%d — must always match under a concurrent apply", lastOpVersion, ver)
 		}
 	}
-	<-done
 	// Without this the test could pass having asserted nothing at all, which is
 	// exactly how it survived the switch to queue-based delivery unnoticed.
 	if !sawOps {

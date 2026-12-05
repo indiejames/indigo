@@ -1375,12 +1375,27 @@ func (m Model) AtMatch(line, col, matchLen, bufHeight int) Model {
 	return m
 }
 
-func tick() tea.Cmd {
+// Tick schedules the next poll heartbeat (a tickMsg in 120ms).
+//
+// The App owns the one heartbeat and re-arms it itself (see IsTick): a Model
+// neither starts one in Init nor reschedules it on tickMsg. Each used to do
+// both, and tickMsg is not routed by buffer — the App hands it to whichever tab
+// is active — so every Init (each file opened, reloaded or restored) added a
+// chain that never stopped, even after its tab closed. After days of use the
+// active tab was polling, refetching overlays and re-rendering dozens of times
+// per 120ms, which is what made cursor movement and scrolling sluggish.
+func Tick() tea.Cmd {
 	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return tickMsg{} })
 }
 
+// IsTick reports whether msg is the poll heartbeat Tick schedules.
+func IsTick(msg tea.Msg) bool {
+	_, ok := msg.(tickMsg)
+	return ok
+}
+
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(tick(), m.reparseHighlight(), m.fetchDecorations(), m.fetchInlayHints(), m.fetchSemanticTokens(), m.fetchWorkspaceDiagnosticsSummary(), m.ReportActiveContextCmd())
+	return tea.Batch(m.reparseHighlight(), m.fetchDecorations(), m.fetchInlayHints(), m.fetchSemanticTokens(), m.fetchWorkspaceDiagnosticsSummary(), m.ReportActiveContextCmd())
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -1415,7 +1430,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.flashTick > 0 {
 			m.flashTick--
 		}
-		cmds := []tea.Cmd{tick()}
+		// No Tick() here: the App re-arms the one heartbeat (see Tick).
+		var cmds []tea.Cmd
 		// Only poll when nothing is waiting to be sent. A poll advances the
 		// version this client acknowledges, and the server prunes that client's
 		// outgoing queue to match — so polling ahead of an unsent edit throws

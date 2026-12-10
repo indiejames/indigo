@@ -32,12 +32,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # "1.26" resolves to the newest patch release, the same toolchain the
-      # release workflow builds with, so standard-library findings here match
-      # what ships.
+      # check-latest: without it, "1.26" can resolve to an older patch already
+      # cached on the runner, and the scan would report standard-library
+      # vulnerabilities that the newest patch has fixed.
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26"
+          check-latest: true
           cache: true
 
       - name: Install govulncheck

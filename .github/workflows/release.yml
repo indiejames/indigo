@@ -68,6 +68,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
           cache: true
       - run: scripts/release/build-client.sh darwin arm64 dist/bin/indigo-darwin-arm64
       - run: scripts/release/build-client.sh darwin amd64 dist/bin/indigo-darwin-amd64
@@ -156,6 +157,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
           cache: true
       - run: scripts/release/build-portable.sh dist/bin
         env:

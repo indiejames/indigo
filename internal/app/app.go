@@ -90,7 +90,10 @@ type App struct {
 	cfg     *config.Config
 	workDir string
 	width   int
-	height  int
+	height  int // rows indigo draws in: the terminal's height less blankRows
+	// blankRows is the number of empty rows drawn below the status bar (see
+	// frameHeight).
+	blankRows int
 
 	buffers []client.Model
 	active  int
@@ -302,7 +305,8 @@ func New(rpc *client.RPC, bufID uint32, content string, version uint64,
 	// Pre-seed terminal size so the first View() renders the editor layout
 	// immediately rather than a "loading…" placeholder.
 	if w, h, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w > 0 {
-		a.width, a.height = w, h
+		a.width = w
+		a.height, a.blankRows = frameHeight(h)
 		a.resizeAllBuffers()
 	}
 	return a
@@ -536,6 +540,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(watchConfig(a.configPath, a.configModTime), pushCmd)
 
 	case tea.WindowSizeMsg:
+		// Everything below sizes itself from msg.Height, so shrinking it here
+		// keeps the reserved row out of every picker, dialog and buffer.
+		msg.Height, a.blankRows = frameHeight(msg.Height)
 		a.width = msg.Width
 		a.height = msg.Height
 		// Auto-open picker when started with a directory (no buffers yet).
@@ -1556,6 +1563,21 @@ func (a App) handleQuitAll(msg client.QuitAllMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return a, a.doCloseAllAndQuit()
+}
+
+// frameHeight splits a terminal of termHeight rows into the rows indigo draws
+// in and the empty rows left below the status bar.
+//
+// One row is left empty, as Helix does with its message line. Some
+// terminals (Ghostty's window-padding-color = extend, and Rex) paint the
+// padding below the grid in the colours of the last row, so with the status
+// bar on the last row that padding turned status-bar blue. A one-row
+// terminal has no row to spare.
+func frameHeight(termHeight int) (height, blankRows int) {
+	if termHeight > 1 {
+		return termHeight - 1, 1
+	}
+	return termHeight, 0
 }
 
 // bufHeight returns the height available to buffer views (minus tab bar).

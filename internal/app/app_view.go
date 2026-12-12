@@ -53,6 +53,10 @@ var (
 // WithMouseCellMotion.
 func (a App) View() tea.View {
 	content, cur := a.renderFrame()
+	// The empty rows frameHeight leaves below the status bar. They carry no
+	// styling, so a terminal that paints its bottom padding in the last
+	// row's colours paints it in the default background.
+	content += strings.Repeat("\n", a.blankRows)
 	v := tea.NewView(content)
 	v.Cursor = cur
 	v.AltScreen = true
